@@ -1,0 +1,400 @@
+<template>
+  <div class="fade-in">
+    <!-- ══════════════ TOP FORM ══════════════ -->
+    <div class="card-outbound" style="padding:12px 16px; margin-bottom:12px;">
+      <el-form :model="form" ref="formRef" size="large" :rules="formRules" label-position="top">
+        <el-row :gutter="12" align="middle">
+          <el-col :xs="12" :sm="8" :md="4">
+            <el-form-item label="Tool Type / 类型" prop="toolType">
+              <el-select v-model="form.toolType" filterable :disabled="locked"
+                placeholder="Select type" @change="onToolTypeChange" style="width:100%">
+                <el-option v-for="opt in masterStore.toolTypeOptions" :key="opt.value"
+                  :label="opt.label" :value="opt.value" />
+                <template #prefix><el-icon style="color:#5B8DB8"><Tools /></el-icon></template>
+              </el-select>
+            </el-form-item>
+          </el-col>
+
+          <el-col :xs="12" :sm="8" :md="5">
+            <el-form-item label="Tool Code / 模具编号" prop="toolCode">
+              <el-select v-model="form.toolCode" filterable :disabled="locked"
+                placeholder="e.g. 11-015-M-MID" @change="onToolCodeChange" style="width:100%">
+                <el-option v-for="t in filteredTools" :key="t.ToolCode"
+                  :label="t.ToolCode" :value="t.ToolCode">
+                  <span style="font-weight:600;">{{ t.ToolCode }}</span>
+                  <el-tag size="small" style="margin-left:8px;" type="info">{{ t.PartName }}</el-tag>
+                </el-option>
+                <template #prefix><el-icon style="color:#5B8DB8"><Search /></el-icon></template>
+              </el-select>
+            </el-form-item>
+          </el-col>
+
+          <el-col :xs="12" :sm="8" :md="4">
+            <el-form-item label="Part / 零件名">
+              <el-input v-model="form.partName" readonly
+                :input-style="{fontWeight:'bold', color:'#5a5a5a'}">
+                <template #prefix><el-icon><Goods /></el-icon></template>
+              </el-input>
+            </el-form-item>
+          </el-col>
+
+          <el-col :xs="12" :sm="8" :md="4">
+            <el-form-item label="Target Line / 交货单位" prop="lineCode">
+              <el-select v-model="form.lineCode" :disabled="locked" style="width:100%">
+                <el-option v-for="l in masterStore.lineOptions" :key="l.value"
+                  :label="l.label" :value="l.value" />
+                <template #prefix><el-icon><Grid /></el-icon></template>
+              </el-select>
+            </el-form-item>
+          </el-col>
+
+          <el-col :xs="12" :sm="8" :md="4">
+            <el-form-item label="Location / 库位" prop="locationCode">
+              <el-select v-model="form.locationCode" :disabled="locked" style="width:100%">
+                <el-option v-for="l in masterStore.locationOptions" :key="l.value"
+                  :label="l.label" :value="l.value" />
+                <template #prefix><el-icon><Location /></el-icon></template>
+              </el-select>
+            </el-form-item>
+          </el-col>
+
+          <el-col :xs="12" :sm="8" :md="3" style="display:flex; align-items:flex-end; padding-bottom:4px;">
+            <el-button v-if="!locked" type="warning" plain round style="width:100%;font-weight:700;"
+              @click="lockForm" size="large">
+              <el-icon><Lock /></el-icon>&nbsp;鎖定
+            </el-button>
+            <el-button v-else type="success" plain round style="width:100%;font-weight:700;"
+              @click="unlockForm" size="large">
+              <el-icon><Unlock /></el-icon>&nbsp;解鎖
+            </el-button>
+          </el-col>
+        </el-row>
+      </el-form>
+    </div>
+
+    <!-- ══════════════ SPLIT SCREEN ══════════════ -->
+    <el-row :gutter="12">
+
+      <!-- LEFT: Staging -->
+      <el-col :xs="24" :sm="12" style="min-width:340px;">
+        <div class="card-outbound" style="padding:0; height:calc(100vh - 200px); display:flex; flex-direction:column;">
+          <div style="padding:12px 16px; border-bottom:1px solid #EEE; display:flex; justify-content:space-between; align-items:center;">
+            <span class="section-title outbound">📤 Xuất Kho / 出库记录</span>
+            <el-tag type="info" style="font-weight:700;">{{ stagingRows.length }} item(s)</el-tag>
+          </div>
+
+          <div style="padding:10px 12px; display:flex; gap:8px;">
+            <el-button type="danger" plain round size="large" style="flex:1;font-weight:700;"
+              :loading="submitting" @click="confirmOutbound" id="btn-confirm-outbound">
+              <el-icon><DocumentChecked /></el-icon>&nbsp;Xác Nhận (確認出庫)
+            </el-button>
+            <el-button type="info" plain round size="large" style="flex:1;font-weight:700;"
+              @click="drawerVisible = true">
+              <el-icon><Timer /></el-icon>&nbsp;Lịch Sử
+            </el-button>
+          </div>
+
+          <div style="padding:4px 16px 8px; font-size:14px; color:#F56C6C; font-weight:600;">
+            📦 Total Out: {{ totalQty }}
+          </div>
+
+          <div style="flex:1; overflow:hidden; padding:0 8px 8px;">
+            <vxe-table
+              :data="stagingRows"
+              border stripe highlight-hover-row resizable show-overflow
+              size="small" height="100%"
+              :row-config="{ keyField: 'id', height: 46 }"
+              :header-cell-style="() => ({ background: '#EBF3FB', fontWeight: '700' })"
+            >
+              <vxe-column type="seq" title="#" width="44" />
+              <vxe-column field="toolCode"     title="Code"     min-width="120" />
+              <vxe-column field="partName"     title="Part"     min-width="80" />
+              <vxe-column field="size"         title="Size"     width="68" align="center">
+                <template #default="{ row }">
+                  <el-tag type="warning" size="small">{{ row.size }}</el-tag>
+                </template>
+              </vxe-column>
+              <vxe-column field="qty" title="Qty" width="60" align="right">
+                <template #default="{ row }">
+                  <span style="color:#F56C6C; font-weight:700;">{{ row.qty }}</span>
+                </template>
+              </vxe-column>
+              <vxe-column field="locationCode" title="Location" min-width="90" />
+              <vxe-column title="Del" width="52" fixed="right" align="center">
+                <template #default="{ row }">
+                  <el-button type="danger" size="small" circle plain @click="removeRow(row)">
+                    <el-icon><Delete /></el-icon>
+                  </el-button>
+                </template>
+              </vxe-column>
+            </vxe-table>
+          </div>
+        </div>
+      </el-col>
+
+      <!-- RIGHT: Fast Input -->
+      <el-col :xs="24" :sm="12" style="min-width:340px;">
+        <div class="card-outbound" style="padding:14px; height:calc(100vh - 200px); overflow-y:auto;">
+          <div class="section-title outbound" style="margin-bottom:12px;">🔧 Xuất Nhanh / 快速出庫</div>
+
+          <!-- Barcode -->
+          <div style="margin-bottom:14px;">
+            <div style="font-weight:600; margin-bottom:6px; color:#8C949E;">🔲 Barcode / 條碼</div>
+            <el-input ref="barcodeInputRef" v-model="barcodeValue" :readonly="scannerMode"
+              placeholder="Scan or type barcode..." size="large" clearable
+              @keyup.enter="handleBarcodeScan">
+              <template #append>
+                <el-button v-if="scannerMode" type="primary" plain round @click="disableScanner">⌨️ Keyboard</el-button>
+                <el-button v-else type="warning" plain round @click="enableScanner">📷 Scanner</el-button>
+              </template>
+            </el-input>
+          </div>
+
+          <el-row :gutter="12">
+            <el-col :span="12">
+              <div style="font-weight:600; margin-bottom:8px; color:#8C949E;">🔢 Input / 輸入</div>
+              <el-form size="large" label-position="left">
+                <el-form-item label="Size">
+                  <el-input v-model="inputSize" :readonly="scannerMode"
+                    :input-style="{textAlign:'center',fontWeight:'bold',fontSize:'18px'}" clearable />
+                </el-form-item>
+                <el-form-item label="Qty">
+                  <el-input v-model="inputQty" :readonly="scannerMode"
+                    :input-style="{textAlign:'center',fontWeight:'bold',fontSize:'18px'}" />
+                </el-form-item>
+                <el-button type="danger" plain round size="large" style="width:100%;font-weight:700;margin-top:4px;"
+                  @click="addToStaging">
+                  <el-icon><CirclePlus /></el-icon>&nbsp;Thêm (增加)
+                </el-button>
+              </el-form>
+            </el-col>
+
+            <el-col :span="12">
+              <div style="font-weight:600; margin-bottom:8px; color:#8C949E;">🔢 Numpad</div>
+              <el-row :gutter="6">
+                <el-col :span="8" v-for="num in [7,8,9,4,5,6,1,2,3]" :key="num" style="margin-bottom:6px;">
+                  <el-button type="primary" plain class="numpad-btn" @click="handleNumKey(String(num))">{{ num }}</el-button>
+                </el-col>
+                <el-col :span="16" style="margin-bottom:6px;">
+                  <el-button type="primary" plain class="numpad-btn" @click="handleNumKey('0')">0</el-button>
+                </el-col>
+                <el-col :span="8" style="margin-bottom:6px;">
+                  <el-button type="danger" plain class="numpad-btn" @click="handleNumKey('C')">
+                    <el-icon><Back /></el-icon>
+                  </el-button>
+                </el-col>
+              </el-row>
+            </el-col>
+          </el-row>
+
+          <!-- Size Grid -->
+          <div style="margin-top:14px; border-top:1px solid #EEE; padding-top:12px;">
+            <div style="font-weight:600; margin-bottom:10px; color:#8C949E;">📐 Size Grid / 尺碼 (Stock Available)</div>
+            <div v-if="loadingSizes" style="text-align:center; padding:20px;">
+              <el-icon class="is-loading" size="28"><Loading /></el-icon>
+            </div>
+            <el-row :gutter="8" v-else>
+              <el-col v-for="item in sizeGrid" :key="item.Size" :span="6"
+                style="text-align:center; margin-bottom:12px;">
+                <div style="border:1px solid #e8f0f8; border-radius:8px; padding:6px 2px; background:#f8f8f8;"
+                  :style="inputSize === item.Size ? 'border-color:#5B8DB8; background:#EBF3FB;' : ''"
+                  @click="selectSize(item.Size)">
+                  <el-button type="primary" plain circle class="size-btn"
+                    :disabled="item.CurrentQty === 0"
+                    :style="inputSize === item.Size ? 'background:#5B8DB8; color:#fff;' : ''">
+                    {{ item.Size }}
+                  </el-button>
+                  <!-- Show current stock -->
+                  <div style="font-size:12px; font-weight:700; margin-top:4px;"
+                    :style="item.CurrentQty === 0 ? 'color:#F56C6C;' : 'color:#5B8DB8;'">
+                    {{ item.CurrentQty }}&nbsp;/&nbsp;{{ item.MaxQty }}
+                  </div>
+                </div>
+              </el-col>
+              <el-col :span="24" v-if="sizeGrid.length === 0">
+                <el-empty description="Select a Tool Code to load sizes" :image-size="60" />
+              </el-col>
+            </el-row>
+          </div>
+        </div>
+      </el-col>
+    </el-row>
+
+    <!-- HISTORY DRAWER -->
+    <el-drawer v-model="drawerVisible" direction="rtl" :size="drawerSize" title="📤 出庫歷史查詢">
+      <el-form :model="historyQuery" label-position="top" size="default">
+        <el-row :gutter="10">
+          <el-col :span="8">
+            <el-form-item label="Tool Code">
+              <el-input v-model="historyQuery.toolCode" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="7">
+            <el-form-item label="Start Date">
+              <el-date-picker v-model="historyQuery.startDate" type="date" value-format="YYYY-MM-DD" style="width:100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="7">
+            <el-form-item label="End Date">
+              <el-date-picker v-model="historyQuery.endDate" type="date" value-format="YYYY-MM-DD" style="width:100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="2" style="display:flex; align-items:flex-end; padding-bottom:18px;">
+            <el-button type="primary" @click="fetchHistory" :loading="loadingHistory">
+              <el-icon><Search /></el-icon>
+            </el-button>
+          </el-col>
+        </el-row>
+      </el-form>
+      <vxe-table :data="historyData" border stripe highlight-hover-row
+        height="calc(100vh - 220px)" :loading="loadingHistory" size="small">
+        <vxe-column type="seq" title="#" width="50" />
+        <vxe-column field="TransType"    title="Type"     width="64" align="center">
+          <template #default="{ row }">
+            <el-tag :type="row.TransType === 'IN' ? 'success' : 'danger'" size="small">{{ row.TransType }}</el-tag>
+          </template>
+        </vxe-column>
+        <vxe-column field="ToolCode"     title="Tool Code" min-width="120" />
+        <vxe-column field="PartName"     title="Part"      min-width="90" />
+        <vxe-column field="Size"         title="Size"      width="70" align="center" />
+        <vxe-column field="Qty"          title="Qty"       width="60" align="right" />
+        <vxe-column field="LocationCode" title="Location"  width="90" />
+        <vxe-column field="Operator"     title="Operator"  width="90" />
+        <vxe-column field="TransTime"    title="Time"      min-width="150" />
+      </vxe-table>
+    </el-drawer>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, reactive, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { ElMessage, ElMessageBox, ElNotification } from 'element-plus'
+import {
+  Tools, Search, Grid, Lock, Unlock, Delete, CirclePlus,
+  Back, Timer, DocumentChecked, Location, Goods, Loading,
+} from '@element-plus/icons-vue'
+import { useMasterStore, useSessionStore } from '../stores/master'
+import { getSizes, postOutbound, getHistory } from '../api/toolApi'
+import type { SizeItem } from '../api/toolApi'
+
+const masterStore  = useMasterStore()
+const sessionStore = useSessionStore()
+
+const barcodeInputRef = ref<any>()
+const locked = ref(false)
+const form = reactive({ toolType: '', toolCode: '', partName: '', lineCode: '', locationCode: '' })
+const formRules = {
+  toolCode:     [{ required: true, message: 'Required', trigger: 'change' }],
+  locationCode: [{ required: true, message: 'Required', trigger: 'change' }],
+}
+
+const scannerMode   = ref(false)
+const barcodeValue  = ref('')
+const barcodeBuffer = ref('')
+const inputSize     = ref('')
+const inputQty      = ref('')
+const submitting    = ref(false)
+const loadingSizes  = ref(false)
+const sizeGrid      = ref<SizeItem[]>([])
+
+interface StagingRow { id: number; toolCode: string; partName: string; size: string; qty: number; locationCode: string; lineCode: string }
+const stagingRows = reactive<StagingRow[]>([])
+const totalQty = computed(() => stagingRows.reduce((s, r) => s + r.qty, 0))
+
+const drawerVisible  = ref(false)
+const loadingHistory = ref(false)
+const historyData    = ref<any[]>([])
+const historyQuery   = reactive({ toolCode: '', startDate: '', endDate: '' })
+const screenWidth    = ref(window.innerWidth)
+const drawerSize     = computed(() => screenWidth.value < 768 ? '100%' : '62%')
+const filteredTools  = computed(() => form.toolType ? masterStore.toolsByType(form.toolType) : masterStore.tools)
+
+function lockForm() {
+  if (!form.toolCode || !form.locationCode) { ElMessage.warning('Select Tool Code & Location first.'); return }
+  locked.value = true
+  ElMessage.success('Form locked.')
+  nextTick(() => barcodeInputRef.value?.focus())
+}
+function unlockForm() { locked.value = false }
+function onToolTypeChange() { form.toolCode = ''; form.partName = ''; sizeGrid.value = [] }
+async function onToolCodeChange(code: string) {
+  const tool = masterStore.tools.find(t => t.ToolCode === code)
+  form.partName = tool?.PartName || ''
+  if (code && form.locationCode) await loadSizes()
+}
+async function loadSizes() {
+  if (!form.toolCode) return
+  loadingSizes.value = true
+  try { sizeGrid.value = (await getSizes(form.toolCode, form.locationCode || undefined)).data.data }
+  catch { sizeGrid.value = [] }
+  finally { loadingSizes.value = false }
+}
+function selectSize(size: string) { inputSize.value = size }
+function handleNumKey(key: string) {
+  if (key === 'C') inputQty.value = inputQty.value.slice(0, -1)
+  else inputQty.value += key
+}
+function addToStaging() {
+  if (!form.toolCode)       { ElMessage.warning('Select a Tool Code.'); return }
+  if (!form.locationCode)   { ElMessage.warning('Select a Location.'); return }
+  if (!inputSize.value.trim()) { ElMessage.warning('Select a Size.'); return }
+  const qty = parseInt(inputQty.value, 10)
+  if (isNaN(qty) || qty <= 0) { ElMessage.warning('Qty must be > 0.'); return }
+  // Check available stock
+  const stockItem = sizeGrid.value.find(s => s.Size === inputSize.value)
+  if (stockItem && qty > stockItem.CurrentQty) {
+    ElMessage.error(`Insufficient stock! Available: ${stockItem.CurrentQty}`)
+    return
+  }
+  stagingRows.push({ id: Date.now(), toolCode: form.toolCode, partName: form.partName, size: inputSize.value.trim(), qty, locationCode: form.locationCode, lineCode: form.lineCode })
+  ElNotification({ type: 'success', title: 'Added', message: `${form.toolCode} OUT × ${qty} (${inputSize.value})`, position: 'bottom-left', duration: 1800 })
+  inputQty.value = ''
+}
+function removeRow(row: StagingRow) {
+  const idx = stagingRows.findIndex(r => r.id === row.id)
+  if (idx > -1) stagingRows.splice(idx, 1)
+}
+async function confirmOutbound() {
+  if (stagingRows.length === 0) { ElMessage.warning('No items to submit.'); return }
+  try { await ElMessageBox.confirm(`Submit ${stagingRows.length} outbound item(s)?`, 'Confirm', { type: 'warning' }) }
+  catch { return }
+  submitting.value = true
+  try {
+    await postOutbound(sessionStore.operator, stagingRows.map(r => ({ toolCode: r.toolCode, size: r.size, locationCode: r.locationCode, qty: r.qty, lineCode: r.lineCode || undefined })))
+    ElMessage.success(`Outbound successful: ${stagingRows.length} item(s)`)
+    stagingRows.splice(0)
+    await loadSizes()
+  } catch {} finally { submitting.value = false }
+}
+function enableScanner() { scannerMode.value = true; barcodeBuffer.value = ''; document.addEventListener('keydown', onKeyDown); ElMessage.success('Scanner mode ON') }
+function disableScanner() { scannerMode.value = false; document.removeEventListener('keydown', onKeyDown); ElMessage.info('Keyboard mode ON') }
+function onKeyDown(e: KeyboardEvent) {
+  if (!scannerMode.value) return
+  if (e.key === 'Enter') { processBarcodeBuffer(barcodeBuffer.value); barcodeBuffer.value = '' }
+  else if (/^[ -~]$/.test(e.key)) barcodeBuffer.value += e.key
+}
+function processBarcodeBuffer(raw: string) {
+  const parts = raw.split('*')
+  if (parts.length >= 3) {
+    form.toolCode = parts[0]; inputSize.value = parts[1]; inputQty.value = parts[2]
+    form.partName = masterStore.tools.find(t => t.ToolCode === parts[0])?.PartName || ''
+    addToStaging()
+  } else { ElMessage.error(`Invalid barcode: ${raw}`) }
+  barcodeValue.value = ''
+}
+function handleBarcodeScan() { if (barcodeValue.value.trim()) processBarcodeBuffer(barcodeValue.value.trim()) }
+async function fetchHistory() {
+  loadingHistory.value = true
+  try {
+    const res = await getHistory({ transType: 'OUT', toolCode: historyQuery.toolCode || undefined, startDate: historyQuery.startDate || undefined, endDate: historyQuery.endDate || undefined })
+    historyData.value = res.data.data
+    ElMessage.success(`Found ${res.data.totalCount} record(s)`)
+  } catch { historyData.value = [] } finally { loadingHistory.value = false }
+}
+onMounted(async () => {
+  window.addEventListener('resize', () => { screenWidth.value = window.innerWidth })
+  await masterStore.fetchMaster()
+  setTimeout(() => barcodeInputRef.value?.focus(), 400)
+})
+onUnmounted(() => { document.removeEventListener('keydown', onKeyDown) })
+</script>
